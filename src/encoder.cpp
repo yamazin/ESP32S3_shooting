@@ -4,6 +4,7 @@
 #include "display.h"
 #include "encoder.h"
 #include "stepper.h"
+#include "settings.h"
 
 // ---- クアドラチャデコード ----
 // 200µs毎(5kHz)にA/B相をサンプリングし、状態遷移テーブルで±1カウントを蓄積。
@@ -91,12 +92,27 @@ void encoder_idle() {
         return;
     }
 
-    // --- 回転: セレクト画面でのモード選択 ---
     portENTER_CRITICAL(&enc_mux);
     int16_t d = detents;
     detents = 0;
     portEXIT_CRITICAL(&enc_mux);
 
+    // --- SETTINGS画面: 回転=項目選択/値編集、押し=編集開始/確定セーブ、長押し=セレクトへ戻る ---
+    if (isSettingsViewActive()) {
+        if (d != 0) settings_rotate(d);
+        if (pushFlag) {
+            pushFlag = false;
+            settings_push();
+        }
+        if (holdFlag) {
+            holdFlag = false;
+            settings_close();
+            display_select_mode();
+        }
+        return;
+    }
+
+    // --- 回転: セレクト画面でのモード選択 ---
     if (d != 0 && isSelectViewActive()) {
         const int n = NUM_SELECTABLE_MODES;
         int m = static_cast<int>(getGameMode()) - 1;  // 0..n-1
@@ -107,12 +123,16 @@ void encoder_idle() {
         display_select_mode(false, d < 0 ? -1 : +1);
     }
 
-    // --- 押し(短): セレクト=ゲーム開始 / ゲーム中=同モード再スタート ---
+    // --- 押し(短): セレクト=ゲーム開始(SETTINGS選択中は設定画面へ) / ゲーム中=同モード再スタート ---
     if (pushFlag) {
         pushFlag = false;
         if (isSelectViewActive()) {
-            start_shooting_mode();
-            setSelectViewActive(false);
+            if (getGameMode() == GameMode::SETTINGS) {
+                settings_open();   // selectViewActiveはtrueのまま(サブ状態)
+            } else {
+                start_shooting_mode();
+                setSelectViewActive(false);
+            }
         } else {
             start_shooting_mode();
         }

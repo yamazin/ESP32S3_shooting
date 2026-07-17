@@ -6,6 +6,7 @@
 #include "display.h"
 #include "colors.h"
 #include "stepper.h"
+#include "settings.h"
 
 static const char* getModeDisplayName(GameMode mode) {
   switch (mode) {
@@ -16,6 +17,7 @@ static const char* getModeDisplayName(GameMode mode) {
     case GameMode::FLASH_BAN_B:    return "FLASH-B";
     case GameMode::FLASH_BAN_EX_B: return "FLASH EX-B";
     case GameMode::SPEED_KING:     return "SPEED KING";
+    case GameMode::SETTINGS:       return "SETTINGS";
     case GameMode::SPEED_KING_X3:  return "SPEED X3";
     default: return "";
   }
@@ -30,6 +32,7 @@ static const char* getModeSerialName(GameMode mode) {
     case GameMode::FLASH_BAN_B:    return "Flash-B";
     case GameMode::FLASH_BAN_EX_B: return "Flash EX-B";
     case GameMode::SPEED_KING:     return "SpeedKing";
+    case GameMode::SETTINGS:       return "Settings";
     case GameMode::SPEED_KING_X3:  return "SpeedKing X";
     default: return "";
   }
@@ -187,6 +190,51 @@ void display_calibrating(const char* status) {
   printTinyText(x, 18, status, dimCyan);
 }
 
+// SETTINGS画面。6x8フォント4行(y=1/9/17/25)で32px高をフルに使う。
+// 項目は5つで1画面に入り切らないため4項目/ページでページめくり(page=cursor/4)。
+// 選択行は">"+シアン、非選択行はグレー、編集中の値は黄色で「回転で変更できる」状態を示す。
+// 値は右端(x=63)に右揃え。RANDOM(6文字=36px)がx=27始まりでラベル(x=7〜25)と干渉しない。
+void display_settings(uint8_t cursor, bool editing) {
+  dma_display->fillScreen(myBLACK);
+  dma_display->setTextSize(1);
+
+  const uint16_t cyan = dma_display->color444(0, 15, 15);
+  const uint16_t gray = dma_display->color444(6, 6, 6);
+
+  const uint8_t NUM_ITEMS = 5;
+  const uint8_t ROWS_PER_PAGE = 4;
+  const char* labels[NUM_ITEMS] = {"MOT", "TH1", "TH2", "TH3", "TRY"};
+  char values[NUM_ITEMS][8];
+  snprintf(values[0], sizeof(values[0]), "%s",
+           getMotionSetting() == STEPPER_MOTION_RANDOM ? "RANDOM" : "SLIDE");
+  snprintf(values[1], sizeof(values[1]), "%d", (int)getSpeedTh1());
+  snprintf(values[2], sizeof(values[2]), "%d", (int)getSpeedTh2());
+  snprintf(values[3], sizeof(values[3]), "%d", (int)getSpeedTh3());
+  snprintf(values[4], sizeof(values[4]), "%d", getSpeedKingTrials());
+
+  const uint8_t page = cursor / ROWS_PER_PAGE;
+  for (uint8_t row = 0; row < ROWS_PER_PAGE; row++) {
+    const uint8_t item = page * ROWS_PER_PAGE + row;
+    if (item >= NUM_ITEMS) break;
+    const int16_t y = 1 + row * 8;
+    const bool sel = (item == cursor);
+
+    if (sel) {
+      dma_display->setTextColor(cyan);
+      dma_display->setCursor(0, y);
+      dma_display->print('>');
+    }
+
+    dma_display->setTextColor(sel ? cyan : gray);
+    dma_display->setCursor(7, y);
+    dma_display->print(labels[item]);
+
+    dma_display->setTextColor((sel && editing) ? myYELLOW : (sel ? cyan : gray));
+    dma_display->setCursor(63 - 6 * (int16_t)strlen(values[item]), y);
+    dma_display->print(values[item]);
+  }
+}
+
 // 致命的エラー表示(ホーミング失敗など)。呼び出し側で停止する前提。
 void display_fatal_error(const char* msg) {
   dma_display->fillScreen(myBLACK);
@@ -197,6 +245,16 @@ void display_fatal_error(const char* msg) {
   dma_display->setTextColor(myWHITE);
   dma_display->setCursor(2, 18);
   dma_display->print(msg);
+}
+
+// スタート演出中もモーターを動かすため、stepper_idle()を回しながら待つ。
+// LCD_shooting_startviewはブロッキング演出のため、素のdelay()では
+// stepper.run()が呼ばれず、モーションを開始しても実際にはモーターが動かない。
+static void delayRunningStepper(unsigned long ms) {
+  unsigned long t0 = millis();
+  while (millis() - t0 < ms) {
+    stepper_idle();
+  }
 }
 
 void LCD_shooting_startview() {
@@ -230,19 +288,24 @@ void LCD_shooting_startview() {
   dma_display->setTextColor(myRED);
   dma_display->setCursor(10, 20);
   dma_display->print(" READY!?");
-  delay(1000);
+  delayRunningStepper(1000);
 
   for (int i = 0; i < 2; i++) {
     pixels.setPixelColor(0, pixels.Color(50, 0, 0));
     pixels.setPixelColor(1, pixels.Color(50, 0, 0));
     pixels.setPixelColor(2, pixels.Color(50, 0, 0));
     pixels.show();
-    delay(1000);
+    if (i == 1) {
+      // シグナル赤の2回目点灯と同時にスライダーの自動運転を開始する
+      // (動き方はSETTINGSのMOT設定: SLIDE=往復/RANDOM=ランダム区画)
+      stepper_motion_start(getMotionSetting());
+    }
+    delayRunningStepper(1000);
     pixels.setPixelColor(0, LED_BLACK);
     pixels.setPixelColor(1, LED_BLACK);
     pixels.setPixelColor(2, LED_BLACK);
     pixels.show();
-    delay(1000);
+    delayRunningStepper(1000);
   }
 
   dma_display->fillScreen(myBLACK);
@@ -253,7 +316,7 @@ void LCD_shooting_startview() {
   pixels.setPixelColor(1, pixels.Color(0, 50, 0));
   pixels.setPixelColor(2, pixels.Color(0, 50, 0));
   pixels.show();
-  delay(1000);
+  delayRunningStepper(1000);
   pixels.setPixelColor(0, LED_BLACK);
   pixels.setPixelColor(1, LED_BLACK);
   pixels.setPixelColor(2, LED_BLACK);
@@ -322,7 +385,7 @@ void LCD_stopwatch() {
     dma_display->setCursor(48, 24);
     dma_display->println(sw);
   } else if (sw == -1) {
-    stepper_motion_stop();  // タイムアップ → スライダー停止
+    // タイムアップしてもスライダーは止めない(停止はリスタート時とセレクト復帰時のみ)
     dma_display->setTextSize(1);
     dma_display->fillRect(42, 24, 22, 8, myBLACK);
     dma_display->setTextColor(myWHITE);
@@ -408,7 +471,7 @@ void LCD_speedKing_idle() {
 
     dma_display->setCursor(3, 3);
     dma_display->setTextColor(myRED);
-    if (cnt < 26) {
+    if (cnt < getSpeedKingTrials() + 1) {   // 試合回数はSETTINGSのTRY設定
       dma_display->print("try: ");
       dma_display->println(cnt - 1);
     } else {

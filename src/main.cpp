@@ -10,6 +10,7 @@
 #include "encoder.h"
 #include "stepper.h"
 #include "colors.h"
+#include "settings.h"
 
 MatrixPanel_I2S_DMA *dma_display = nullptr;
 
@@ -70,6 +71,9 @@ void setup() {
   //ピン設定
   pinMode(BUTTON_PIN, INPUT_PULLUP);  // Digital input with pull-up resistors (normal high)
   encoder_setup();
+
+  //ゲーム全般設定をNVSから復元(スライダー動作モード・ポイント閾値)
+  settings_load();
 
   delay(200);
 

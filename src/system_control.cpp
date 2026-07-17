@@ -68,6 +68,18 @@ void setSelectViewActive(bool active) {
     _selectView = active;
 }
 
+// SETTINGS画面はセレクト画面のサブ状態(_selectViewはtrueのまま重ねて使う)。
+// main loopの分岐はセレクト扱いで済み、入力ルーティングと描画だけが切り替わる。
+static bool _settingsView = false;
+
+bool isSettingsViewActive() {
+    return _settingsView;
+}
+
+void setSettingsViewActive(bool active) {
+    _settingsView = active;
+}
+
 static bool _gameActive = false;
 
 bool isGameActive() {

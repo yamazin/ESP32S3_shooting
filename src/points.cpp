@@ -1,5 +1,6 @@
 #include "config.h"
 #include "points.h"
+#include "settings.h"
 
 static float   _speed_kmh       = 0.0f;
 static uint8_t _pt              = 0;
@@ -10,10 +11,11 @@ static int     _game_point      = 0;
 
 void calculatePoints(float speed_kmh) {
     _speed_kmh = speed_kmh;
-    if      (speed_kmh >= SPEED_THR_PT3_KMPH) _pt = 3;
-    else if (speed_kmh >= SPEED_THR_PT2_KMPH) _pt = 2;
-    else if (speed_kmh >= SPEED_THR_PT1_KMPH) _pt = 1;
-    else                                        _pt = 0;
+    // 閾値はSETTINGS画面で変更できる値(TH1<TH2<TH3、NVS保存)を参照する
+    if      (speed_kmh >= getSpeedTh3()) _pt = 3;
+    else if (speed_kmh >= getSpeedTh2()) _pt = 2;
+    else if (speed_kmh >= getSpeedTh1()) _pt = 1;
+    else                                 _pt = 0;
 }
 
 // Returns speed as int km/h for legacy display code

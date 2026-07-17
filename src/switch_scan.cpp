@@ -4,6 +4,7 @@
 #include "game_logic.h"
 #include "display.h"
 #include "stepper.h"
+#include "settings.h"
 
 //スイッチ管理
 static int lastSteadyState = HIGH;       // the previous steady state from the input pin
@@ -49,7 +50,10 @@ void IRAM_ATTR switch_scan_int() {
 //スイッチ　一瞬押し動作
 void switch_push() {
   if(pushFlag){
-    if (isSelectViewActive()) {
+    if (isSettingsViewActive()) {
+      // 設定画面では本体スイッチのpushは使わない(回転が無く項目操作できないため、
+      // 操作はエンコーダーに集約。誤操作防止で読み捨てる)
+    } else if (isSelectViewActive()) {
       //カーソル移動
       int m = static_cast<int>(getGameMode());
       m++;
@@ -69,9 +73,16 @@ void switch_push() {
 //mode 0:select   mode 1-6:battle category
 void switch_hold() {
   if(holdFlag) {
-    if(isSelectViewActive()) {
-      start_shooting_mode();
-      setSelectViewActive(false);
+    if (isSettingsViewActive()) {
+      settings_close();       // 編集中なら確定+セーブしてセレクト画面へ戻る
+      display_select_mode();
+    } else if(isSelectViewActive()) {
+      if (getGameMode() == GameMode::SETTINGS) {
+        settings_open();      // SETTINGS選択中のholdは設定画面へ
+      } else {
+        start_shooting_mode();
+        setSelectViewActive(false);
+      }
     } else {
       stepper_motion_stop();  // セレクト画面へ戻る → スライダー停止
       display_select_mode();

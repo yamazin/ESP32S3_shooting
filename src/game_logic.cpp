@@ -6,6 +6,7 @@
 #include "game_logic.h"
 #include "colors.h"
 #include "stepper.h"
+#include "settings.h"
 
 static uint8_t random_shot_pending = 9;
 static uint8_t set_shot_pending = 9;
@@ -21,6 +22,10 @@ int getSpeedTimerBuf()  { return speedTimerBuf; }
 long getSpeedTimerSum() { return speedTimerSum; }
 
 void start_shooting_mode() {
+  // SETTINGSはゲームモードではないので開始しない(通常経路では到達しないが、
+  // SETTINGS >= FLASH_BAN が成立してしまうため安全弁として弾く)
+  if (getGameMode() == GameMode::SETTINGS) return;
+
   setHitScanEnable(false);
   setSwScanEnable(false);
   setStopwatchEnable(false);
@@ -53,7 +58,7 @@ void start_shooting_mode() {
 void activateGame() {
   setHitScanEnable(true);
   setSwScanEnable(true);
-  setStopwatch(GAME_DURATION_SEC);
+  setStopwatch(GAME_DURATION_SEC + 1);  // 61スタート(1秒ごとの描画+デクリメントで実質60秒遊べる)
   setStopwatchEnable(true);
   if (getGameMode() >= GameMode::FLASH_BAN) {
     random_shot_pending = 0;
@@ -61,7 +66,7 @@ void activateGame() {
   if (getGameMode() == GameMode::FLASH_BAN_EX || getGameMode() == GameMode::FLASH_BAN_EX_B) {
     set_shot_pending = 0;
   }
-  stepper_motion_start(STEPPER_MOTION_SWEEP);  // ゲーム開始と同時にスライダー往復運転
+  // スライダーの自動運転はスタート演出の赤シグナル2回目点灯時に開始済み(LCD_shooting_startview)
   setGameActive(true);
 }
 
@@ -473,8 +478,9 @@ void speedKing_func_idle() {
       }
       break;
 
-    case 2: // インターバル設定：tryCount<26なら次タイマーセット→3、完了なら→4
-      if (tryCount < 26) {
+    case 2: // インターバル設定：試合回数(SETTINGSのTRY)以内なら次タイマーセット→3、完了なら→4
+      // tryCountは開始合図の1ヒット分を含むため+1(TRY=25なら26で打ち切り=計測25回)
+      if (tryCount < getSpeedKingTrials() + 1) {
         speedTimer = random(50, 350);
         Serial.println("timer: ");
         Serial.println(speedTimer);
@@ -483,7 +489,7 @@ void speedKing_func_idle() {
         random_shot_pending = 3;
       } else {
         random_shot_pending = 4;
-        stepper_motion_stop();  // 全試行完了 → スライダー停止
+        // 全試行完了してもスライダーは止めない(停止はリスタート時とセレクト復帰時のみ)
       }
       break;
 
@@ -624,7 +630,7 @@ void speedKingX_func_idle() {
         Serial.println("speedking mode:3");
       } else {
         random_shot_pending = 4;
-        stepper_motion_stop();  // 全試行完了 → スライダー停止
+        // 全試行完了してもスライダーは止めない(停止はリスタート時とセレクト復帰時のみ)
         Serial.println("speedking mode:4");
       }
       break;

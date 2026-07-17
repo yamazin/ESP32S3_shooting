@@ -12,7 +12,8 @@ enum class GameMode {
     FLASH_BAN_B = 5,
     FLASH_BAN_EX_B = 6,
     SPEED_KING = 7,
-    SPEED_KING_X3 = 8
+    SETTINGS = 8,       // ゲームではなく設定画面のエントリ(セレクト巡回に含めるため連番)
+    SPEED_KING_X3 = 9   // 一旦廃止(セレクト対象外、ロジックは残置)
 };
 
 /**
@@ -103,6 +104,18 @@ bool isSelectViewActive();
  * @param active true to activate select view
  */
 void setSelectViewActive(bool active);
+
+/**
+ * @brief Check if the SETTINGS screen is active (sub-state of select view).
+ * @return true if settings screen is shown
+ */
+bool isSettingsViewActive();
+
+/**
+ * @brief Set the SETTINGS screen active status.
+ * @param active true to activate settings screen
+ */
+void setSettingsViewActive(bool active);
 
 /**
  * @brief Check if the game is active (countdown finished).

@@ -72,12 +72,13 @@ main.cpp            エントリポイント、100µsタイマーISR、メイン
 ├── encoder.cpp     ロータリーエンコーダー (回転=モード選択/押し=決定/長押し=セレクトへ戻る)
 ├── stepper.cpp     TMC2209初期化・ホーミング・移動モード (NEMA11プロジェクトから移植)
 ├── game_logic.cpp  ゲームモード別ステートマシン
-├── display.cpp     HUB75描画 + NeoPixelフィードバック + calibrating/エラー表示
+├── settings.cpp    SETTINGS画面 (スライダー動作モード・ポイント閾値、NVS永続化)
+├── display.cpp     HUB75描画 + NeoPixelフィードバック + calibrating/エラー/SETTINGS表示
 ├── display_scheduler.cpp 描画タスクキュー
 ├── points.cpp      速度→ポイント変換、ゲームスコア管理
 ├── system_control.cpp グローバルフラグ管理
 ├── LED_idle.cpp    アイドル時のLEDアニメーション
-└── config.h        全ピン定義・定数（ここを変更すれば閾値調整可）
+└── config.h        全ピン定義・定数（閾値のデフォルト値もここ）
 ```
 
 ## エンコーダー操作 (encoder.cpp)
@@ -104,10 +105,15 @@ main.cpp            エントリポイント、100µsタイマーISR、メイン
 
 - ホーミング後はスライダーは中央で停止したまま
 - `stepper_motion_start(mode)` で自動運転開始(`STEPPER_MOTION_SWEEP`=左右往復(正弦波) /
-  `STEPPER_MOTION_RANDOM`=ランダム区画移動)、`stepper_motion_stop()` で減速停止
-- **ゲームロジックとの接続(2026-07-16)**: `activateGame()`で往復運転を開始。
-  停止条件＝スタート演出中(`start_shooting_mode`) / タイムアップ(LCD_stopwatchのsw==-1) /
-  SPEED_KING系の全試行完了(state 4遷移時) / 長押しでセレクト画面へ戻るとき(スイッチ・エンコーダー両方)
+  `STEPPER_MOTION_RANDOM`=ランダム区画移動、どちらを使うかはSETTINGSのMOT設定)、
+  `stepper_motion_stop()` で減速停止
+- **ゲームロジックとの接続(2026-07-17改)**:
+  - 開始＝スタート演出の**赤シグナル2回目点灯と同時**(`LCD_shooting_startview`内)。
+    演出はブロッキングのため、待ち時間は`delayRunningStepper()`(stepper_idle()を回しながら待つ)に
+    置き換えてあり、演出中もモーターが実際に動く
+  - 停止＝**リスタート時(`start_shooting_mode`)とセレクト画面へ戻るとき(スイッチ・エンコーダーのhold)のみ**。
+    タイムアップやSPEED_KING系の全試行完了では止めない(ゲーム継続)
+- ストップウォッチは61スタート(`GAME_DURATION_SEC + 1`、実質60秒)
 - `stepper_idle()` はメインループから毎回呼ばれる(`stepper.run()` 実行)
 
 ## 元プロジェクトとの差分
@@ -124,12 +130,32 @@ main.cpp            エントリポイント、100µsタイマーISR、メイン
 
 | 速度 | ポイント |
 |---|---|
-| 18 km/h 以上 | 3pt |
-| 12 km/h 以上 | 2pt |
-| 5 km/h 以上 | 1pt |
-| 5 km/h 未満 | 0pt |
+| TH3 (デフォルト18 km/h) 以上 | 3pt |
+| TH2 (デフォルト12 km/h) 以上 | 2pt |
+| TH1 (デフォルト5 km/h) 以上 | 1pt |
+| TH1 未満 | 0pt |
 
-閾値は `config.h` の `SPEED_THR_PT*_KMPH` で変更可能。
+閾値TH1〜TH3は**SETTINGS画面で変更可能**(NVS保存、TH1<TH2<TH3を強制)。
+`config.h` の `SPEED_THR_PT*_KMPH` はNVS未保存時のデフォルト値。
+
+## SETTINGS画面 (settings.cpp、2026-07-17追加)
+
+セレクト画面の SETTINGS エントリで**エンコーダーpush**(または本体スイッチhold)すると開く。
+設定はNVS(Preferences, namespace "bbs")に永続化され電源断でも保持。
+
+| 項目 | 内容 |
+|---|---|
+| MOT | ゲーム中のスライダー動作: SLIDE=左右往復(正弦波) / RANDOM=ランダム区画移動 |
+| TH1〜TH3 | ポイント閾値 [km/h] 1〜30。編集時は隣の閾値を超えない範囲でクランプ |
+| TRY | SPEED_KINGの試合回数 10〜30(デフォルト25) |
+
+項目は5つで1画面(4行)に入り切らないため、**4項目/ページでページめくり**(TH3の次の回転でTRYのページへ、さらに回すと先頭へ戻る。page=cursor/4で算出)。
+
+操作: 回転=項目選択 → push=編集開始(値が黄色) → 回転=値変更 → push=確定+セーブ →
+長押し=セレクト画面へ戻る(編集途中なら確定+セーブしてから)。
+設定画面中の本体スイッチはhold=戻るのみ(pushは読み捨て)。
+実装はセレクト画面のサブ状態(`isSettingsViewActive()`、selectViewActiveはtrueのまま)で、
+main.cppのloop分岐は無変更。
 
 ## ゲームモード一覧
 
@@ -141,5 +167,6 @@ main.cpp            エントリポイント、100µsタイマーISR、メイン
 | FLASH_BAN_EX (4) | 複数同時点灯 |
 | FLASH_BAN_B (5) | 誤射ペナルティあり |
 | FLASH_BAN_EX_B (6) | EX+誤射ペナルティ |
-| SPEED_KING (7) | タイム計測、25回試行 |
-| SPEED_KING_X3 (8) | 3ターゲット同時計測、20回試行 ※一旦廃止(セレクト対象外、ロジックは残置。config.hのNUM_SELECTABLE_MODESを8に戻せば復活) |
+| SPEED_KING (7) | タイム計測。試合回数はSETTINGSのTRY(10〜30、デフォルト25) |
+| SETTINGS (8) | ゲームではなく設定画面のエントリ(上記参照) |
+| SPEED_KING_X3 (9) | 3ターゲット同時計測、20回試行 ※一旦廃止(セレクト対象外、ロジックは残置) |

@@ -59,6 +59,7 @@
 
 // ---------------- 速度検出定数 ----------------
 #define SENSOR_DIST_M        0.030f    // Distance between S1 and S2 [m]
+// ポイント閾値のデフォルト値。実際の判定はSETTINGS画面で変更できる値(NVS保存)を使う
 #define SPEED_THR_PT1_KMPH   5.0f     // Threshold for 1 pt [km/h]
 #define SPEED_THR_PT2_KMPH  12.0f     // Threshold for 2 pt [km/h]
 #define SPEED_THR_PT3_KMPH  18.0f     // Threshold for 3 pt [km/h]
@@ -72,9 +73,9 @@
 
 #define GAME_DURATION_SEC 60 // ゲーム時間（SPEED_KING/SPEED_KING_X3以外）[秒]
 
-// セレクト画面で選択できるモード数(GameMode 1〜N)。
-// SPEED_KING_X3(8)は一旦廃止のためセレクト対象外(ロジック自体は残置)。
-#define NUM_SELECTABLE_MODES 7
+// セレクト画面で選択できるモード数(GameMode 1〜N)。8番はSETTINGS(設定画面)。
+// SPEED_KING_X3(9)は一旦廃止のためセレクト対象外(ロジック自体は残置)。
+#define NUM_SELECTABLE_MODES 8
 
 #define FLASHBAN_EX_ACTIVE_MIN_MS 1000  // FLASH_BAN_EX/EX_Bでターゲットが点灯し続ける時間の最小値[ms]
 #define FLASHBAN_EX_ACTIVE_MAX_MS 2500  // FLASH_BAN_EX/EX_Bでターゲットが点灯し続ける時間の最大値[ms]
